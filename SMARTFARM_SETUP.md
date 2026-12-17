@@ -23,9 +23,14 @@ To enable live Gemini answers:
 
 If you continue using GitHub Pages only, the rest of the website works and the assistant gives local general guidance; it cannot access the Gemini API from the Pages host.
 
+## Crop guidance and data boundaries
+The assistant includes a small set of cited crop reference notes for ragi, tomato, coconut, rice and groundnut. These are contextual prompts from Tamil Nadu Agricultural University (TNAU) and the Government of India's Soil Health Card portal; they are not model training data or measurements from a user's farm. Numeric examples are labeled by crop system, region and conditions and must not be treated as universal recommendations.
+
+When the Gemini endpoint is available, it also uses Google Search grounding and returns available source links. Without that endpoint, the local guide displays its reference links and explains when live AI is unavailable. Neither mode connects to field sensors, local weather stations, live market stock or prices. For site-specific fertilizer, manure or irrigation decisions, use a current soil test and consult the local agriculture department or Krishi Vigyan Kendra (KVK).
+
 ## Privacy and safety
 - Field notes and reminders stay in local browser storage on the device.
-- The AI prompt asks the model not to invent shop names, stock, prices or fertilizer doses. Always verify agricultural advice against a current soil test and local agriculture/KVK guidance.
+- The AI instructions and built-in references distinguish regional recommendations from universal facts and ask the model not to invent sensor readings, weather, shop stock, prices or schemes. Always verify agricultural advice against a current soil test and local agriculture/KVK guidance.
 - Never use the simulation switches to operate a real motor. Real pump and electrical controls require separately engineered, tested safety hardware and a qualified installer.
 
 ## AI website translation

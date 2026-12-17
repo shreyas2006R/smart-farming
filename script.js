@@ -174,7 +174,7 @@
     }
   }));
 
-  // Task checkbox progress and a local-only example reminder.
+  // Task checkbox progress and shortcut to the saved reminder form.
   function updateTasks() {
     const tasks = $$('.task-check');
     const done = tasks.filter((task) => task.checked).length;
@@ -183,25 +183,11 @@
   }
   $$('.task-check').forEach((task) => task.addEventListener('change', updateTasks));
   $('#addTask').addEventListener('click', () => {
-    const label = document.createElement('label');
-    label.className = 'task-row';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.className = 'task-check';
-    const tick = document.createElement('i');
-    const info = document.createElement('span');
-    const title = document.createElement('b');
-    title.textContent = 'Review farm notes';
-    const detail = document.createElement('small');
-    detail.textContent = 'Added as a local demo reminder';
-    info.append(title, detail);
-    const time = document.createElement('time');
-    time.textContent = 'NEW';
-    label.append(input, tick, info, time);
-    $('.tasks-panel').insertBefore(label, $('#addTask'));
-    input.addEventListener('change', updateTasks);
-    updateTasks();
-    notify('Demo reminder added. It will not be saved after you reload the page.');
+    const form = $('#reminderForm');
+    const name = $('#reminderName');
+    if (!form || !name) return;
+    form.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+    name.focus({ preventScroll: true });
   });
 
   $('#clearAlerts').addEventListener('click', () => {
