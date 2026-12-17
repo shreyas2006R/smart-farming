@@ -174,21 +174,172 @@
     }
   }));
 
-  // Task checkbox progress and shortcut to the saved reminder form.
-  function updateTasks() {
-    const tasks = $$('.task-check');
-    const done = tasks.filter((task) => task.checked).length;
-    $('#taskCount').textContent = done + ' of ' + tasks.length + ' complete';
-    $('#taskBar').style.width = (tasks.length ? done / tasks.length * 100 : 0) + '%';
+  // The dashboard checklist is separate from timed browser notifications.
+  function initDashboardTasks() {
+    const panel = $('.tasks-panel');
+    const progressLabel = $('#taskCount');
+    const progressBar = $('#taskBar');
+    const addButton = $('#addTask');
+    const key = 'smartfarm.dashboardTasks.v1';
+    const initialTasks = $$('.task-row', panel).map((row, index) => ({
+      id: 'default-' + index,
+      title: $('b', row).textContent.trim(),
+      details: $('small', row).textContent.trim(),
+      time: $('time', row).textContent.trim(),
+      done: $('.task-check', row).checked
+    }));
+    let tasks = initialTasks;
+    let shouldSaveInitialTasks = false;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (!Array.isArray(parsed)) throw new Error('Saved checklist data is invalid.');
+        tasks = parsed.filter((task) =>
+          task && typeof task.id === 'string' && typeof task.title === 'string' &&
+          typeof task.details === 'string' && typeof task.time === 'string'
+        ).map((task) => ({
+          id: task.id,
+          title: task.title.slice(0, 100),
+          details: task.details.slice(0, 240),
+          time: task.time,
+          done: !!task.done
+        }));
+      } else shouldSaveInitialTasks = true;
+    } catch (_) { notify('Could not load the saved farm checklist. Showing the sample tasks.'); }
+
+    const editor = document.createElement('dialog');
+    editor.className = 'task-editor-dialog';
+    editor.setAttribute('aria-labelledby', 'taskEditorTitle');
+    editor.innerHTML =
+      '<form id="taskEditorForm"><h3 id="taskEditorTitle">Edit farm task</h3>' +
+      '<label>Task title<input id="taskEditorName" maxlength="100" required></label>' +
+      '<label>Details<textarea id="taskEditorDetails" rows="3" maxlength="240"></textarea></label>' +
+      '<label>Time (optional)<input id="taskEditorTime" type="time"></label>' +
+      '<div class="task-editor-actions"><button id="taskEditorCancel" type="button">Cancel</button>' +
+      '<button class="button button-dark" type="submit">Save task</button></div></form>';
+    document.body.append(editor);
+    const editorForm = $('#taskEditorForm', editor);
+    const nameInput = $('#taskEditorName', editor);
+    const detailsInput = $('#taskEditorDetails', editor);
+    const timeInput = $('#taskEditorTime', editor);
+    let editingTaskId = null;
+
+    function saveTasks() {
+      try { localStorage.setItem(key, JSON.stringify(tasks)); return true; }
+      catch (_) { notify('Browser storage is unavailable; checklist changes will not persist.'); return false; }
+    }
+
+    function updateProgress() {
+      const done = tasks.filter((task) => task.done).length;
+      progressLabel.textContent = done + ' of ' + tasks.length + ' complete';
+      progressBar.style.width = (tasks.length ? done / tasks.length * 100 : 0) + '%';
+    }
+
+    function openEditor(task) {
+      editingTaskId = task.id;
+      nameInput.value = task.title;
+      detailsInput.value = task.details;
+      timeInput.value = /^\d{2}:\d{2}$/.test(task.time) ? task.time : '';
+      editor.showModal();
+      nameInput.focus();
+    }
+
+    function renderTasks() {
+      const rows = document.createDocumentFragment();
+      tasks.forEach((task) => {
+        const row = document.createElement('div');
+        row.className = 'task-row' + (task.done ? ' completed' : '');
+
+        const checkLabel = document.createElement('label');
+        checkLabel.className = 'task-check-control';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'task-check';
+        checkbox.checked = task.done;
+        checkbox.setAttribute('aria-label', 'Mark ' + task.title + ' complete');
+        const checkMark = document.createElement('i');
+        checkLabel.append(checkbox, checkMark);
+        checkbox.addEventListener('change', () => {
+          task.done = checkbox.checked;
+          saveTasks();
+          renderTasks();
+        });
+
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'task-edit-button';
+        edit.setAttribute('aria-label', 'Edit task: ' + task.title);
+        const title = document.createElement('b');
+        title.textContent = task.title;
+        const details = document.createElement('small');
+        details.textContent = task.details;
+        edit.append(title, details);
+        edit.addEventListener('click', () => openEditor(task));
+
+        const time = document.createElement('time');
+        time.textContent = task.time || 'Anytime';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'task-delete-button';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', 'Delete task: ' + task.title);
+        remove.addEventListener('click', () => {
+          tasks = tasks.filter((item) => item.id !== task.id);
+          saveTasks();
+          renderTasks();
+        });
+
+        row.append(checkLabel, edit, time, remove);
+        rows.append(row);
+      });
+      if (!tasks.length) {
+        const empty = document.createElement('p');
+        empty.className = 'task-list-empty';
+        empty.textContent = 'No checklist tasks yet. Add one to get started.';
+        rows.append(empty);
+      }
+      const oldRows = $$('.task-row', panel);
+      oldRows.forEach((row) => row.remove());
+      const empty = $('.task-list-empty', panel);
+      if (empty) empty.remove();
+      $('.task-progress', panel).after(rows);
+      updateProgress();
+      window.dispatchEvent(new Event('smartfarm:dashboard-tasks-updated'));
+    }
+
+    editorForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const task = tasks.find((item) => item.id === editingTaskId);
+      if (!task) return;
+      task.title = nameInput.value.trim();
+      task.details = detailsInput.value.trim();
+      task.time = timeInput.value;
+      saveTasks();
+      editor.close();
+      renderTasks();
+    });
+    $('#taskEditorCancel', editor).addEventListener('click', () => editor.close());
+    addButton.addEventListener('click', () => {
+      const task = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        title: 'Review farm notes',
+        details: 'Review today’s saved field observations',
+        time: '',
+        done: false
+      };
+      tasks.push(task);
+      const saved = saveTasks();
+      renderTasks();
+      notify(saved
+        ? '“Review farm notes” was added. Select its title to edit the task.'
+        : '“Review farm notes” was added for this session, but browser storage is unavailable.');
+    });
+    progressLabel.setAttribute('aria-live', 'polite');
+    renderTasks();
+    if (shouldSaveInitialTasks) saveTasks();
   }
-  $$('.task-check').forEach((task) => task.addEventListener('change', updateTasks));
-  $('#addTask').addEventListener('click', () => {
-    const form = $('#reminderForm');
-    const name = $('#reminderName');
-    if (!form || !name) return;
-    form.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-    name.focus({ preventScroll: true });
-  });
+  initDashboardTasks();
 
   $('#clearAlerts').addEventListener('click', () => {
     state.alertsReviewed = true;
@@ -203,5 +354,4 @@
   $('#year').textContent = String(new Date().getFullYear());
   renderZones();
   renderPump();
-  updateTasks();
 })();

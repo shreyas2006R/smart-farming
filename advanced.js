@@ -537,7 +537,7 @@
     const dashboard = $('.dash-main');
     if (dashboard) {
       dashboard.insertAdjacentHTML('afterbegin',
-        '<aside class="farm-dashboard-summary" aria-label="Saved farm notes and reminders"><div class="farm-summary-heading"><span>YOUR FARM PLAN</span><a href="#farm-controls">Manage notes & reminders ↗</a></div><div class="farm-summary-grid"><div><small>NEXT REMINDER</small><b id="dashboardNextTask">No reminders yet</b><time id="dashboardNextTime"></time></div><div><small>LATEST FIELD NOTE</small><p id="dashboardFieldNote">No field notes saved yet.</p></div></div></aside>');
+        '<aside class="farm-dashboard-summary" aria-label="Upcoming farm tasks and reminders"><div class="farm-summary-heading"><span>YOUR FARM PLAN</span><a href="#farm-controls">Manage tasks & reminders ↗</a></div><div class="farm-summary-grid"><div class="farm-summary-task"><small>NEXT CHECKLIST TASK</small><b id="dashboardNextChecklistTask">Loading tasks…</b><time id="dashboardNextChecklistTime"></time></div><div class="farm-summary-reminder"><small>NEXT REMINDER</small><b id="dashboardNextTask">No reminders yet</b><time id="dashboardNextTime"></time></div><div class="farm-summary-note"><small>LATEST FIELD NOTE</small><p id="dashboardFieldNote">No field notes saved yet.</p></div></div></aside>');
     }
     function save() {
       try { localStorage.setItem(key, JSON.stringify(tasks)); return true; }
@@ -547,10 +547,24 @@
       const nextName = $('#dashboardNextTask');
       const noteSummary = $('#dashboardFieldNote');
       const timeSummary = $('#dashboardNextTime');
-      if (!nextName || !noteSummary || !timeSummary) return;
+      const checklistName = $('#dashboardNextChecklistTask');
+      const checklistTime = $('#dashboardNextChecklistTime');
+      if (!nextName || !noteSummary || !timeSummary || !checklistName || !checklistTime) return;
       const next = tasks.filter((task) => !task.done).slice().sort((a, b) => new Date(a.due) - new Date(b.due))[0];
       nextName.textContent = next ? next.name : 'No pending reminders';
       timeSummary.textContent = next ? new Date(next.due).toLocaleString() : '';
+      try {
+        const checklist = JSON.parse(localStorage.getItem('smartfarm.dashboardTasks.v1') || '[]');
+        if (!Array.isArray(checklist)) throw new Error('Saved checklist data is invalid.');
+        const pending = checklist.filter((task) => task && typeof task.title === 'string' && !task.done)
+          .slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+        checklistName.textContent = pending.length ? pending[0].title :
+          checklist.length ? 'All checklist tasks complete' : 'No checklist tasks yet';
+        checklistTime.textContent = pending.length ? (pending[0].time || 'Anytime') : '';
+      } catch (_) {
+        checklistName.textContent = 'Checklist unavailable';
+        checklistTime.textContent = '';
+      }
       try {
         const note = (localStorage.getItem('smartfarm.fieldNotes.v1') || '').trim();
         noteSummary.textContent = note ? (note.length > 180 ? note.slice(0, 177) + '…' : note) : 'No field notes saved yet.';
@@ -664,6 +678,7 @@
     });
     cancelButton.addEventListener('click', resetForm);
     window.addEventListener('smartfarm:notes-updated', updateSummary);
+    window.addEventListener('smartfarm:dashboard-tasks-updated', updateSummary);
     render(); tasks.forEach(schedule);
   }
 

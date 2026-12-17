@@ -6,10 +6,10 @@
 - A camera-inspection demonstration with sample pipe-leak, irrigation-unit, animal-activity and crop-damage cases.
 - A motor-speed (RPM) slider and start/stop simulation.
 - A farmer crop/fertilizer assistant with a local fallback and an optional Gemini 3.8 Flash endpoint.
-- Field notes and task reminders saved in the current browser.
+- An editable farm checklist, field notes and scheduled reminders saved in the current browser, with the next task and reminder highlighted at the top of the dashboard.
 
 ## Important: demo boundaries
-This repository is still a static GitHub Pages website. The irrigation controls, flow values, motor speed and camera detections are simulations; no physical equipment or camera is connected. Reminders are delivered only while the page is open. Notes and reminders are stored in the current browser, not in cloud storage. No mobile app or IoT hardware is included in this website scope.
+This repository is still a static GitHub Pages website. The irrigation controls, flow values, motor speed and camera detections are simulations; no physical equipment or camera is connected. The dashboard checklist is a local planning list; scheduled reminders are delivered only while the page is open. Checklist tasks, notes and reminders are stored in the current browser, not in cloud storage. No mobile app or IoT hardware is included in this website scope.
 
 ## Gemini setup
 The file \`api/gemini.js\` is a Vercel serverless function. GitHub Pages does not execute server-side functions, so the published GitHub Pages URL uses the built-in local crop-guidance fallback until the API is deployed on a compatible serverless host.
