@@ -510,22 +510,28 @@
         '. Give concise, practical guidance. Do not invent field readings, local weather, prices, stock or schemes. Ask for district, crop variety, growth stage, soil test, irrigation method and recent rainfall if needed. Never prescribe a fertilizer or manure dose as universal; explain when local verification is required. If a number is not supported by the notes or a current search source, say so. Farmer question: ' + question;
       output.textContent = 'Checking crop guidance…';
       if (window.location.protocol === 'file:' || window.location.hostname.endsWith('.github.io')) {
-        output.textContent = 'Live AI requires deploying the Vercel API and setting GEMINI_API_KEY. Showing built-in agricultural references.\n\n' +
+        output.textContent = 'Live AI requires deploying the Vercel API and setting GEMINI_API_KEY or GROQ_API_KEY. Showing built-in agricultural references.\n\n' +
           offlineAdvice(crop, question);
         return;
       }
+      let failureMessage = 'Live advice could not be reached. Showing built-in agricultural references.';
       try {
         const response = await fetch('/api/gemini', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt, language: language })
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'The crop advice API returned HTTP ' + response.status + '.');
+        if (!response.ok) {
+          failureMessage = typeof data.error === 'string' ? data.error : 'Live advice is temporarily unavailable.';
+          throw new Error(failureMessage);
+        }
         if (!data.answer) throw new Error('The AI service returned an empty answer.');
-        output.textContent = data.answer + (data.sources && data.sources.length ? '\n\nSources:\n' + data.sources.map((s) => s.title + ' — ' + s.url).join('\n') : '');
+        output.textContent = data.answer +
+          (data.sources && data.sources.length ? '\n\nSources:\n' + data.sources.map((s) => s.title + ' — ' + s.url).join('\n') : '') +
+          (data.provider ? '\n\nAnswered by ' + data.provider + '.' : '');
       } catch (error) {
-        const reason = error instanceof Error ? error.message : 'Network request failed.';
-        output.textContent = 'Live AI unavailable: ' + reason + '\n\n' + t('aiOffline') + '\n\n' + offlineAdvice(crop, question);
+        if (error instanceof Error && !(error instanceof TypeError)) failureMessage = error.message;
+        output.textContent = failureMessage + '\n\n' + t('aiOffline') + '\n\n' + offlineAdvice(crop, question);
       }
     });
   }
