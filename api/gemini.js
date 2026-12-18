@@ -35,7 +35,7 @@ async function requestGroq(prompt) {
       Authorization: 'Bearer ' + process.env.GROQ_API_KEY
     },
     body: JSON.stringify({
-      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
       messages: [
         { role: 'system', content: SYSTEM_INSTRUCTION + ' Use only the reference URLs supplied in the user message; you do not have live web search.' },
         { role: 'user', content: prompt }

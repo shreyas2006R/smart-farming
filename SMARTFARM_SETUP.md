@@ -18,7 +18,7 @@ The endpoint tries Gemini first and falls back to Groq if Gemini is unavailable.
 
 In Vercel Project Settings → Environment Variables, add one or both of these exact names and redeploy:
 - \`GEMINI_API_KEY\` — uses Gemini 3.8 Flash with Google Search grounding.
-- \`GROQ_API_KEY\` — uses Groq's \`llama-3.3-70b-versatile\` model. Groq fallback uses the supplied agricultural references, not live web search.
+- \`GROQ_API_KEY\` — uses Groq's \`openai/gpt-oss-20b\` model by default. Groq fallback uses the supplied agricultural references, not live web search. Set optional \`GROQ_MODEL\` only if selecting another model enabled for your Groq account.
 
 The Groq and Gemini keys belong only in server environment variables (and ignored local \`.env\` files for development). Never put keys in HTML, JavaScript, Git commits or screenshots. If a key has been shared publicly or in chat, revoke it and create a replacement. Review provider quotas and usage limits in Google AI Studio and Groq Console.
 
