@@ -308,6 +308,21 @@
       window.dispatchEvent(new Event('smartfarm:dashboard-tasks-updated'));
     }
 
+    window.addEventListener('smartfarm:dashboard-task-action', (event) => {
+      const { action, id } = event.detail || {};
+      const task = tasks.find((item) => item.id === id);
+      if (!task) return;
+      if (action === 'edit') {
+        openEditor(task);
+        return;
+      }
+      if (action === 'done') task.done = true;
+      else if (action === 'remove') tasks = tasks.filter((item) => item.id !== id);
+      else return;
+      saveTasks();
+      renderTasks();
+    });
+
     editorForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const task = tasks.find((item) => item.id === editingTaskId);

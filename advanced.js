@@ -575,9 +575,108 @@
       dashboard.insertAdjacentHTML('afterbegin',
         '<aside class="farm-dashboard-summary" aria-label="Upcoming farm tasks and reminders"><div class="farm-summary-heading"><span>YOUR FARM PLAN</span><a href="#farm-controls">Manage tasks & reminders ↗</a></div><div class="farm-summary-grid"><div class="farm-summary-task"><small>NEXT CHECKLIST TASK</small><b id="dashboardNextChecklistTask">Loading tasks…</b><time id="dashboardNextChecklistTime"></time></div><div class="farm-summary-reminder"><small>NEXT REMINDER</small><b id="dashboardNextTask">No reminders yet</b><time id="dashboardNextTime"></time></div><div class="farm-summary-note"><small>LATEST FIELD NOTE</small><p id="dashboardFieldNote">No field notes saved yet.</p></div></div></aside>');
     }
+    const pinnedPlan = document.createElement('aside');
+    pinnedPlan.className = 'farm-pinned-plan';
+    pinnedPlan.setAttribute('aria-label', 'Pending farm tasks and reminders');
+    pinnedPlan.innerHTML =
+      '<div class="farm-pinned-header"><div class="farm-pinned-title"><span class="farm-pinned-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-9"/><path d="M12 13c-5.2 0-8-3.1-8-8 4.9 0 8 2.8 8 8Z"/><path d="M12 15c0-4.8 2.7-7.5 8-7.5 0 4.7-2.8 7.5-8 7.5Z"/><path d="M7 21h10"/></svg></span><span>FARM PLAN</span><b id="farmPinnedCount"></b></div><div class="farm-pinned-header-actions"><a href="#farm-controls">Manage all ↗</a><button class="farm-pinned-toggle" id="farmPinnedToggle" type="button" aria-expanded="true" aria-controls="farmPinnedItems" aria-label="Collapse farm plan"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div><div class="farm-pinned-items" id="farmPinnedItems" aria-live="polite"></div>';
+    document.body.append(pinnedPlan);
+    const pinnedItems = $('#farmPinnedItems', pinnedPlan);
+    const pinnedCount = $('#farmPinnedCount', pinnedPlan);
+    const pinnedToggle = $('#farmPinnedToggle', pinnedPlan);
+    pinnedToggle.addEventListener('click', () => {
+      pinnedItems.hidden = !pinnedItems.hidden;
+      const expanded = !pinnedItems.hidden;
+      pinnedToggle.setAttribute('aria-expanded', String(expanded));
+      pinnedToggle.setAttribute('aria-label', expanded ? 'Collapse farm plan' : 'Expand farm plan');
+      pinnedPlan.classList.toggle('is-collapsed', !expanded);
+    });
+    let checklistReadFailed = false;
     function save() {
       try { localStorage.setItem(key, JSON.stringify(tasks)); return true; }
       catch (_) { showToast('Could not save reminders in this browser.'); return false; }
+    }
+    function countdown(target) {
+      if (!Number.isFinite(target)) return 'Anytime';
+      const difference = target - Date.now();
+      const minutes = Math.floor(Math.abs(difference) / 60000);
+      const days = Math.floor(minutes / 1440);
+      const hours = Math.floor((minutes % 1440) / 60);
+      const remainingMinutes = minutes % 60;
+      const duration = days ? days + 'd ' + hours + 'h' :
+        hours ? hours + 'h ' + remainingMinutes + 'm' : minutes + 'm';
+      return difference < 0 ? 'Overdue by ' + duration : minutes === 0 ? 'Due now' : 'Due in ' + duration;
+    }
+    function renderPinnedPlan() {
+      const entries = [];
+      try {
+        const checklist = JSON.parse(localStorage.getItem('smartfarm.dashboardTasks.v1') || '[]');
+        if (Array.isArray(checklist)) {
+          checklist.filter((item) => item && typeof item.id === 'string' &&
+            typeof item.title === 'string' && !item.done).forEach((item) => {
+            let dueAt = null;
+            const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(item.time || '');
+            if (match) {
+              const due = new Date();
+              due.setHours(Number(match[1]), Number(match[2]), 0, 0);
+              dueAt = due.getTime();
+            }
+            entries.push({ id: item.id, kind: 'task', name: item.title, dueAt });
+          });
+        }
+      } catch (error) {
+        if (!checklistReadFailed) {
+          console.error('Could not read the saved checklist for the pinned farm plan.', error);
+          checklistReadFailed = true;
+        }
+      }
+      tasks.filter((item) => !item.done).forEach((item) => {
+        entries.push({ id: item.id, kind: 'reminder', name: item.name, dueAt: new Date(item.due).getTime() });
+      });
+      entries.sort((a, b) => (a.dueAt === null ? Infinity : a.dueAt) -
+        (b.dueAt === null ? Infinity : b.dueAt));
+      pinnedItems.replaceChildren();
+      pinnedCount.textContent = entries.length ? entries.length + ' pending' : '';
+      pinnedCount.dataset.short = String(entries.length);
+      pinnedPlan.classList.toggle('has-pending', entries.length > 0);
+      entries.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'farm-pinned-item';
+        const details = document.createElement('div');
+        details.className = 'farm-pinned-details';
+        const kind = document.createElement('small');
+        kind.textContent = item.kind === 'task' ? 'CHECKLIST' : 'REMINDER';
+        const name = document.createElement('b');
+        name.textContent = item.name;
+        const remaining = document.createElement('span');
+        remaining.className = 'farm-pinned-remaining';
+        remaining.dataset.target = Number.isFinite(item.dueAt) ? String(item.dueAt) : '';
+        remaining.textContent = countdown(item.dueAt);
+        details.append(kind, name, remaining);
+        const actions = document.createElement('div');
+        actions.className = 'farm-pinned-actions';
+        [
+          { action: 'done', label: 'Done', accessible: 'Mark ' + item.name + ' complete' },
+          { action: 'edit', label: 'Edit', accessible: 'Edit ' + item.name },
+          { action: 'remove', label: 'Remove', accessible: 'Remove ' + item.name }
+        ].forEach((control) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.action = control.action;
+          button.dataset.kind = item.kind;
+          button.dataset.id = item.id;
+          button.textContent = control.label;
+          button.setAttribute('aria-label', control.accessible);
+          actions.append(button);
+        });
+        row.append(details, actions);
+        pinnedItems.append(row);
+      });
+    }
+    function updatePinnedCountdowns() {
+      pinnedItems.querySelectorAll('.farm-pinned-remaining').forEach((item) => {
+        item.textContent = item.dataset.target ? countdown(Number(item.dataset.target)) : 'Anytime';
+      });
     }
     function updateSummary() {
       const nextName = $('#dashboardNextTask');
@@ -631,6 +730,7 @@
       if (!tasks.includes(task) || task.done || task.alerted) return;
       task.alerted = true; save();
       updateSummary();
+      renderPinnedPlan();
       const message = 'Farm reminder: ' + task.name;
       showToast(message);
       if ('Notification' in window && Notification.permission === 'granted') new Notification('SmartFarm reminder', { body: task.name });
@@ -655,6 +755,42 @@
       submitButton.textContent = t('addTask');
       cancelButton.hidden = true;
     }
+    function editReminder(task) {
+      editingId = task.id;
+      nameInput.value = task.name;
+      timeInput.value = task.due;
+      submitButton.textContent = 'Save changes';
+      cancelButton.hidden = false;
+      nameInput.focus();
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function completeReminder(task) {
+      task.done = true;
+      schedule(task);
+      save();
+      render();
+    }
+    function removeReminder(task) {
+      if (timers.has(task.id)) window.clearTimeout(timers.get(task.id));
+      timers.delete(task.id);
+      tasks = tasks.filter((item) => item.id !== task.id);
+      save();
+      render();
+    }
+    pinnedItems.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]');
+      if (!button) return;
+      const { action, kind, id } = button.dataset;
+      if (kind === 'task') {
+        window.dispatchEvent(new CustomEvent('smartfarm:dashboard-task-action', { detail: { action, id } }));
+        return;
+      }
+      const task = tasks.find((item) => item.id === id);
+      if (!task) return;
+      if (action === 'edit') editReminder(task);
+      else if (action === 'done') completeReminder(task);
+      else if (action === 'remove') removeReminder(task);
+    });
     function render() {
       list.replaceChildren();
       if (!tasks.length) { const empty = document.createElement('p'); empty.className = 'empty-reminders'; empty.textContent = 'No reminders added yet.'; list.append(empty); }
@@ -665,26 +801,19 @@
         const time = document.createElement('small'); time.textContent = new Date(task.due).toLocaleString(); details.append(name, time);
         const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'reminder-edit'; edit.textContent = 'Edit'; edit.setAttribute('aria-label', 'Edit reminder: ' + task.name);
         const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Delete reminder');
-        check.addEventListener('change', () => { task.done = check.checked; schedule(task); save(); render(); });
-        edit.addEventListener('click', () => {
-          editingId = task.id;
-          nameInput.value = task.name;
-          timeInput.value = task.due;
-          submitButton.textContent = 'Save changes';
-          cancelButton.hidden = false;
-          nameInput.focus();
-          form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        check.addEventListener('change', () => {
+          task.done = check.checked;
+          schedule(task);
+          save();
+          render();
         });
-        remove.addEventListener('click', () => {
-          if (timers.has(task.id)) window.clearTimeout(timers.get(task.id));
-          timers.delete(task.id);
-          tasks = tasks.filter((item) => item.id !== task.id);
-          save(); render();
-        });
+        edit.addEventListener('click', () => editReminder(task));
+        remove.addEventListener('click', () => removeReminder(task));
         row.append(check, details, edit, remove); list.append(row);
       });
       renderNotesReminders();
       updateSummary();
+      renderPinnedPlan();
     }
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -714,8 +843,12 @@
     });
     cancelButton.addEventListener('click', resetForm);
     window.addEventListener('smartfarm:notes-updated', updateSummary);
-    window.addEventListener('smartfarm:dashboard-tasks-updated', updateSummary);
+    window.addEventListener('smartfarm:dashboard-tasks-updated', () => {
+      updateSummary();
+      renderPinnedPlan();
+    });
     render(); tasks.forEach(schedule);
+    window.setInterval(updatePinnedCountdowns, 30000);
   }
 
   function showToast(message) {
@@ -766,8 +899,14 @@
       }
     } catch (_) {}
     const gate = $('#languageGate');
-    if (requestedLanguage !== 'en') gate.classList.remove('visible');
-    else if (!sessionStorage.getItem('smartfarm.languageChosen')) gate.classList.add('visible');
+    const navigationEntries = window.performance && window.performance.getEntriesByType
+      ? window.performance.getEntriesByType('navigation') : [];
+    const isPageReload = navigationEntries.length > 0 && navigationEntries[0].type === 'reload';
+    let languageChosenThisSession = false;
+    try { languageChosenThisSession = sessionStorage.getItem('smartfarm.languageChosen') === '1'; }
+    catch (_) {}
+    if (isPageReload || !languageChosenThisSession) gate.classList.add('visible');
+    else gate.classList.remove('visible');
     const languageButton = $('#changeLanguage');
     if (languageButton) languageButton.textContent = 'Language: ' + langNames[requestedLanguage];
     all('.language-choice').forEach((button) => button.addEventListener('click', () => {

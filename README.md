@@ -6,6 +6,7 @@ An animated, responsive static website for the college project **IoT-Based Smart
 - `index.html` — semantic website structure and content.
 - `style.css` — responsive layout, visual system, dashboard, and animations.
 - `script.js` — mobile navigation, reveal animations, interactive demo pump, sample zones, checklist, and alerts.
+- `advanced.js` and `advanced.css` — farm controls, scheduled reminders, and the retractable pinned task/reminder panel with countdowns and quick actions.
 - `.github/workflows/pages.yml` — automatic GitHub Pages deployment.
 
 ## Run locally
