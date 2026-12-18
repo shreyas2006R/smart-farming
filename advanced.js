@@ -3,6 +3,7 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const langNames = { en: 'English', kn: 'ಕನ್ನಡ', ta: 'தமிழ்', te: 'తెలుగు', hi: 'हिन्दी', ml: 'മലയാളം' };
+  const LANGUAGE_LOADING_KEY = 'smartfarm.languageLoading';
   const copy = {
     kn: {
       chooseLang:'ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ', languageIntro:'ಸ್ಮಾರ್ಟ್‌ಫಾರ್ಮ್ ಅನ್ನು ನಿಮ್ಮ ಆಯ್ಕೆಯ ಭಾಷೆಯಲ್ಲಿ ಓದಿ. ನಂತರವೂ ಭಾಷೆ ಬದಲಾಯಿಸಬಹುದು.',
@@ -131,6 +132,30 @@
       '<div class="language-gate" id="languageGate" role="dialog" aria-modal="true" aria-labelledby="languageGateTitle"><div class="language-box"><span class="brand-icon">✳</span><small>SMARTFARM · WELCOME</small><h2 id="languageGateTitle">Choose your language</h2><p id="languageIntro">Read SmartFarm in your preferred language. You can change this later.</p><div class="language-options">' +
       Object.keys(langNames).map((code) => '<button type="button" class="language-choice" data-language="' + code + '">' + langNames[code] + '<span>→</span></button>').join('') +
       '</div><p class="language-status" id="languageStatus" role="status" aria-live="polite"></p><span class="language-foot">ಕನ್ನಡ · தமிழ் · తెలుగు · हिन्दी · മലയാളം</span></div></div>');
+  }
+
+  function showLanguageLoading(waitForLoad) {
+    if ($('#languageLoading')) return;
+    const startedAt = Date.now();
+    document.body.insertAdjacentHTML('beforeend',
+      '<div class="language-loading" id="languageLoading" role="status" aria-live="polite"><div class="language-loading-content"><div class="farm-loader" aria-hidden="true"><span class="farm-loader-ground"></span><span class="farm-loader-stem"></span><span class="farm-loader-leaf left"></span><span class="farm-loader-leaf right"></span></div><small>SMARTFARM · GROWING YOUR VIEW</small><p>Preparing your farm view</p><div class="language-loading-track" aria-hidden="true"><i></i></div></div></div>');
+    if (!waitForLoad) return;
+
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const minimumDuration = reducedMotion ? 180 : 5500;
+      window.setTimeout(() => {
+        const loading = $('#languageLoading');
+        if (!loading) return;
+        loading.classList.add('is-leaving');
+        window.setTimeout(() => loading.remove(), 400);
+      }, Math.max(0, minimumDuration - (Date.now() - startedAt)));
+    };
+    window.addEventListener('load', finish, { once: true });
+    if (document.readyState === 'complete') finish();
   }
 
   // AI translation is served by the separate Cloudflare Worker. Never put the Gemini key in this file.
@@ -484,6 +509,11 @@
         guide.sources.map((source) => source.title + ' ' + source.url).join('; ') +
         '. Give concise, practical guidance. Do not invent field readings, local weather, prices, stock or schemes. Ask for district, crop variety, growth stage, soil test, irrigation method and recent rainfall if needed. Never prescribe a fertilizer or manure dose as universal; explain when local verification is required. If a number is not supported by the notes or a current search source, say so. Farmer question: ' + question;
       output.textContent = 'Checking crop guidance…';
+      if (window.location.protocol === 'file:' || window.location.hostname.endsWith('.github.io')) {
+        output.textContent = 'Live AI requires deploying the Vercel API and setting GEMINI_API_KEY. Showing built-in agricultural references.\n\n' +
+          offlineAdvice(crop, question);
+        return;
+      }
       try {
         const response = await fetch('/api/gemini', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -723,6 +753,12 @@
     document.body.classList.add('smartfarm-entry');
     const finishEntry = () => document.body.classList.remove('smartfarm-entry');
     window.setTimeout(finishEntry, 2000);
+    try {
+      if (sessionStorage.getItem(LANGUAGE_LOADING_KEY) === '1') {
+        sessionStorage.removeItem(LANGUAGE_LOADING_KEY);
+        showLanguageLoading(true);
+      }
+    } catch (_) {}
     const gate = $('#languageGate');
     if (requestedLanguage !== 'en') gate.classList.remove('visible');
     else if (!sessionStorage.getItem('smartfarm.languageChosen')) gate.classList.add('visible');
@@ -732,9 +768,12 @@
       const code = button.dataset.language;
       try {
         sessionStorage.setItem('smartfarm.languageChosen', '1');
+        sessionStorage.setItem(LANGUAGE_LOADING_KEY, '1');
       } catch (_) {}
       const target = code === 'en' ? 'index.html' : code + '.html';
-      window.location.assign(new URL(target, window.location.href).toString());
+      showLanguageLoading(false);
+      button.disabled = true;
+      window.setTimeout(() => window.location.assign(new URL(target, window.location.href).toString()), 160);
     }));
     initIrrigation(); initProtection(); initFarmerAI(); initNotes(); initReminders();
     removeOldArchitecture();
